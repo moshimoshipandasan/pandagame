@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>レトロパンダ育成</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=DotGothic16&display=swap');
+
+        :root {
+            --bg-color: #f0f2d0;
+            --shell-color: #ff6b6b;
+            --shell-shadow: #c92a2a;
+            --screen-bg: #9bbc0f;
+            --pixel-dark: #0f380f;
+            --pixel-light: #306230;
+            --pixel-off: #8bac0f;
+            --btn-color: #f1c40f;
+            --btn-shadow: #f39c12;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            font-family: 'DotGothic16', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* 本体（たまごっち風シェル） */
+        .device {
+            background-color: var(--shell-color);
+            width: 320px;
+            height: 380px;
+            border-radius: 50% 50% 40% 40%;
+            position: relative;
+            box-shadow: 
+                inset -10px -10px 20px rgba(0,0,0,0.2),
+                10px 10px 30px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 50px;
+            border: 8px solid white;
+        }
+
+        /* 画面エリア */
+        .screen-container {
+            background-color: #8b9bb4;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: inset 2px 2px 5px rgba(0,0,0,0.3);
+            margin-bottom: 30px;
+            position: relative; /* 追加：ここを基準にメッセージを配置します */
+        }
+
+        .screen {
+            background-color: var(--screen-bg);
+            width: 200px;
+            height: 150px;
+            border: 4px solid #4a4a4a;
+            border-radius: 4px;
+            image-rendering: pixelated; /* ドットをくっきりさせる */
+            box-shadow: inset 4px 4px 10px rgba(0,0,0,0.1);
+            position: relative;
+        }
+
+        /* スキャンライン効果 */
+        .screen::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%);
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+
+        /* UI ステータス表示（Canvasの上にHTMLで重ねる） */
+        .ui-layer {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            right: 8px;
+            color: var(--pixel-dark);
+            font-size: 14px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* ボタンエリア */
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 15px;
+            width: 240px;
+        }
+
+        .btn-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .btn {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background-color: var(--btn-color);
+            border: none;
+            box-shadow: 0 6px 0 var(--btn-shadow), 0 10px 10px rgba(0,0,0,0.2);
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s;
+            position: relative;
+        }
+
+        .btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 0 0 var(--btn-shadow), inset 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .btn-label {
+            margin-top: 8px;
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+        }
+
+        /* リセットボタン */
+        .reset-btn {
+            position: absolute;
+            top: 30px;
+            right: 40px;
+            width: 12px;
+            height: 12px;
+            background-color: #ccc;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            box-shadow: inset 1px 1px 2px rgba(0,0,0,0.3);
+        }
+
+        /* 通知メッセージ */
+        #message-box {
+            position: absolute;
+            top: 50%; /* 画面の上下中央 */
+            left: 50%; /* 画面の左右中央 */
+            transform: translate(-50%, -50%); /* 中央揃えの補正 */
+            background-color: rgba(240, 242, 208, 0.95);
+            border: 2px solid var(--pixel-dark);
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: bold;
+            color: var(--pixel-dark);
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+            z-index: 20;
+            white-space: nowrap;
+            box-shadow: 2px 2px 0px rgba(0,0,0,0.2);
+        }
+        
+        /* 装飾 */
+        .deco-panda {
+            position: absolute;
+            top: 15px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255,255,255,0.8);
+            font-weight: bold;
+            letter-spacing: 2px;
+            font-size: 18px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="device">
+        <div class="deco-panda">PANDA POCKET</div>
+        <button class="reset-btn" onclick="game.reset()" title="リセット"></button>
+        
+        <div class="screen-container">
+            <canvas id="gameCanvas" class="screen" width="64" height="48"></canvas>
+            <div id="message-box"></div>
+        </div>
+
+        <div class="controls">
+            <div class="btn-wrapper">
+                <button class="btn" onclick="game.feed()"></button>
+                <span class="btn-label">ごはん</span>
+            </div>
+            <div class="btn-wrapper">
+                <button class="btn" onclick="game.play()"></button>
+                <span class="btn-label">あそぶ</span>
+            </div>
+            <div class="btn-wrapper">
+                <button class="btn" onclick="game.actionCleanOrSleep()"></button>
+                <span class="btn-label">そうじ/ねる</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 音声合成 (Beep音) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playBeep(freq = 600, duration = 0.1, type = 'square') {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.value = freq;
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playMelody(type) {
+            if (type === 'happy') {
+                playBeep(600, 0.1);
+                setTimeout(() => playBeep(800, 0.2), 100);
+            } else if (type === 'sad') {
+                playBeep(400, 0.2);
+                setTimeout(() => playBeep(200, 0.4), 200);
+            } else if (type === 'die') {
+                playBeep(300, 0.3);
+                setTimeout(() => playBeep(250, 0.3), 300);
+                setTimeout(() => playBeep(200, 0.8), 600);
+            }
+        }
+
+        // --- ドット絵データ (0:透明, 1:ダーク, 2:ライト) ---
+        // 16x16 スプライト
+        const SPRITES = {
+            idle1: [
+                "0000000000000000",
+                "0000111000111000",
+                "0001111101111100",
+                "0001121111121100",
+                "0001111111111100",
+                "0000111111111000",
+                "0000112222211000",
+                "0001112222211100",
+                "0011211111112110",
+                "0011221111122110",
+                "0001122222221100",
+                "0000111111111000",
+                "0001100000001100",
+                "0001100000001100",
+                "0000000000000000",
+                "0000000000000000"
+            ],
+            idle2: [ // 少し動く
+                "0000000000000000",
+                "0000111000111000",
+                "0001111101111100",
+                "0001121111121100",
+                "0001111111111100",
+                "0000111111111000",
+                "0000112222211000",
+                "0001112222211100",
+                "0001121111112110", // 手が上がる
+                "0011221111122110",
+                "0011222222222110",
+                "0001111111111100",
+                "0001100000001100",
+                "0001100000001100",
+                "0000000000000000",
+                "0000000000000000"
+            ],
+            eat: [
+                "0000000000000000",
+                "0000111000111000",
+                "0001111101111100",
+                "0001121111121100",
+                "0001111111111100",
+                "0000111111111000",
+                "0000112222211000",
+                "0001112222211100",
+                "0011211121112110", // 笹を持ってる
+                "0011221111122110",
+                "0001122222221100",
+                "0000111111111000",
+                "0001100000001100",
+                "0001100000001100",
+                "0000000000000000",
+                "0000000000000000"
+            ],
+            sleep: [
+                "0000000000000000",
+                "0000000000000010",
+                "0000000000001000",
+                "0000000000100000",
+                "0000000000000000",
+                "0000000000000000",
+                "0000000011100000", // 寝てるポーズ
+                "0000000111110000",
+                "0000001121111000",
+                "0000001111111000",
+                "0000011222221100",
+                "0000111222221110",
+                "0000111111111110",
+                "0000011111111100",
+                "0000000000000000",
+                "0000000000000000"
+            ],
+            poop: [
+                "00000000",
+                "00001000",
+                "00011100",
+                "00112110",
+                "01122211",
+                "01111111",
+                "00000000",
+                "00000000"
+            ],
+            sick: [
+                "0000000000000000",
+                "0000111000111000",
+                "0001111101111100",
+                "00011X11111X1100", // Xは目バッテン
+                "0001111111111100",
+                "0000111111111000",
+                "0000112222211000",
+                "0001112222211100",
+                "0011211111112110",
+                "0011221111122110",
+                "0001122222221100",
+                "0000111111111000",
+                "0001100000001100",
+                "0001100000001100",
+                "0000000000000000",
+                "0000000000000000"
+            ],
+            bamboo: [
+                "00010000",
+                "00011010",
+                "00011010",
+                "00011100",
+                "00011000",
+                "01011000",
+                "01011000",
+                "00111000"
+            ],
+            ball: [
+                "00000000",
+                "00111100",
+                "01122110",
+                "01221210",
+                "01112110",
+                "01111110",
+                "00111100",
+                "00000000"
+            ],
+            ghost: [
+                "0000000000000000",
+                "0000001111000000",
+                "0000111111110000",
+                "0001110110111000",
+                "0001111111111000",
+                "0001111111111000",
+                "0001111111111000",
+                "0001101101101000",
+                "0000000000000000",
+                "0000000000000000",
+                "0000000000000000",
+                "0000000000000000",
+                "0000000000000000",
+                "0000000000000000",
+                "0000000000000000",
+                "0000000000000000"
+            ]
+        };
+
+        // Canvas Setup
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const COLORS = {
+            '0': null, // Transparent
+            '1': '#0f380f', // Dark
+            '2': '#306230', // Light
+            'X': '#0f380f'  // Special (treated as dark for now)
+        };
+
+        class RetroGame {
+            constructor() {
+                this.width = canvas.width;
+                this.height = canvas.height;
+                this.reset();
+                this.lastTime = 0;
+                this.tickRate = 1000; // 1秒ごとにステータス更新チェック
+                this.animRate = 500; // アニメーション速度
+                this.lastTick = 0;
+                this.lastAnim = 0;
+                this.frame = 0;
+                
+                // メッセージ表示用
+                this.messageTimer = null;
+                
+                requestAnimationFrame((t) => this.loop(t));
+            }
+
+            reset() {
+                this.state = {
+                    hunger: 4,     // 0-4 (0=starving)
+                    happiness: 4,  // 0-4 (0=depressed)
+                    poop: 0,       // 0-4 (4=sick risk)
+                    isSleeping: false,
+                    isDead: false,
+                    age: 0,
+                    weight: 5,     // kg
+                    mode: 'idle'   // idle, eating, playing, sick
+                };
+                this.currentAnim = 'idle';
+                this.showMessage("PANDA BORN!");
+                playMelody('happy');
+            }
+
+            // ドット絵描画ヘルパー
+            drawSprite(key, x, y, flip = false) {
+                const sprite = SPRITES[key];
+                if (!sprite) return;
+
+                const h = sprite.length;
+                const w = sprite[0].length;
+
+                for (let r = 0; r < h; r++) {
+                    for (let c = 0; c < w; c++) {
+                        const char = sprite[r][flip ? w - 1 - c : c];
+                        const color = COLORS[char];
+                        if (color) {
+                            ctx.fillStyle = color;
+                            ctx.fillRect(x + c, y + r, 1, 1);
+                        }
+                    }
+                }
+            }
+
+            // UI描画 (ハートとか)
+            drawUI() {
+                ctx.fillStyle = COLORS['1'];
+                
+                // おなか (左上)
+                for(let i=0; i<this.state.hunger; i++) {
+                    ctx.fillRect(2 + (i*4), 2, 3, 3);
+                }
+
+                // きげん (右上)
+                for(let i=0; i<this.state.happiness; i++) {
+                    ctx.fillRect(this.width - 5 - (i*4), 2, 3, 3);
+                }
+
+                // うんちアイコン
+                for (let i = 0; i < this.state.poop; i++) {
+                    this.drawSprite('poop', 50 + (i*6)%10, 35 + (i%2)*2);
+                }
+
+                // 睡眠アイコン (Zzz)
+                if (this.state.isSleeping) {
+                    ctx.fillStyle = COLORS['1'];
+                    if (this.frame % 2 === 0) ctx.fillText("Z", 45, 10);
+                    else ctx.fillText("z", 50, 8);
+                }
+
+                // おやすみフィルター (暗くする)
+                if (this.state.isSleeping) {
+                    ctx.fillStyle = "rgba(15, 56, 15, 0.3)";
+                    ctx.fillRect(0, 0, this.width, this.height);
+                }
+            }
+
+            draw() {
+                // 画面クリア
+                ctx.fillStyle = '#9bbc0f'; // スクリーン背景色
+                ctx.fillRect(0, 0, this.width, this.height);
+
+                if (this.state.isDead) {
+                    this.drawSprite('ghost', 24, 16);
+                    ctx.fillStyle = COLORS['1'];
+                    ctx.font = '10px monospace';
+                    ctx.fillText("R.I.P.", 20, 40);
+                    return;
+                }
+
+                // パンダの描画
+                let animKey = 'idle1';
+                let x = 24;
+                let y = 16;
+
+                if (this.state.isSleeping) {
+                    animKey = 'sleep';
+                } else if (this.state.mode === 'eating') {
+                    animKey = 'eat';
+                    // 食べるアイテム
+                    if (this.frame % 2 === 0) this.drawSprite('bamboo', 5, 20);
+                } else if (this.state.mode === 'playing') {
+                    animKey = 'idle2'; // 手をあげる
+                    x = 24 + (this.frame % 2 === 0 ? 0 : 2); // 左右に動く
+                    // ボール
+                    if (this.frame % 2 !== 0) this.drawSprite('ball', 45, 10);
+                    else this.drawSprite('ball', 45, 25);
+                } else if (this.state.hunger === 0 || this.state.poop >= 3) {
+                    animKey = 'sick'; // 病気/空腹
+                } else {
+                    // 通常アイドル
+                    animKey = this.frame % 2 === 0 ? 'idle1' : 'idle2';
+                }
+
+                this.drawSprite(animKey, x, y);
+
+                this.drawUI();
+            }
+
+            update(time) {
+                // アニメーション更新
+                if (time - this.lastAnim > this.animRate) {
+                    this.frame++;
+                    this.lastAnim = time;
+                    
+                    // アクション終了処理
+                    if (this.state.mode === 'eating' && this.frame % 4 === 0) {
+                        this.state.mode = 'idle';
+                    }
+                    if (this.state.mode === 'playing' && this.frame % 6 === 0) {
+                        this.state.mode = 'idle';
+                    }
+                }
+
+                // ロジック更新 (ゲーム内時間)
+                if (time - this.lastTick > this.tickRate) {
+                    this.lastTick = time;
+                    if (!this.state.isDead) this.gameTick();
+                }
+            }
+
+            gameTick() {
+                // ランダムイベント
+                const r = Math.random();
+
+                if (!this.state.isSleeping) {
+                    // おなかが減る
+                    if (r < 0.05) this.state.hunger = Math.max(0, this.state.hunger - 1);
+                    
+                    // 機嫌が悪くなる
+                    if (r < 0.03) this.state.happiness = Math.max(0, this.state.happiness - 1);
+                    
+                    // うんちする (食べた分だけ確率アップ的なロジックは簡易化)
+                    if (r > 0.95 && this.state.poop < 4) {
+                        this.state.poop++;
+                        playBeep(150, 0.1, 'sawtooth'); // うんち音
+                    }
+                } else {
+                    // 寝ているときは回復
+                    if (r < 0.1) this.state.hunger = Math.max(0, this.state.hunger - 1); // 寝てても少し減る
+                }
+
+                // 死の判定
+                if (this.state.hunger === 0 && this.state.happiness === 0) {
+                   this.die();
+                }
+                if (this.state.poop >= 4) {
+                    this.die();
+                }
+            }
+
+            die() {
+                if (this.state.isDead) return;
+                this.state.isDead = true;
+                playMelody('die');
+                this.showMessage("GAME OVER...");
+            }
+
+            // --- アクション ---
+
+            feed() {
+                if (this.state.isDead || this.state.isSleeping) return;
+                if (this.state.hunger < 4) {
+                    this.state.hunger++;
+                    this.state.mode = 'eating';
+                    this.state.weight += 0.5;
+                    playBeep(600, 0.05);
+                    this.showMessage("もぐもぐ...");
+                } else {
+                    playBeep(150, 0.1); // 拒否音
+                    this.showMessage("おなかいっぱい");
+                }
+            }
+
+            play() {
+                if (this.state.isDead || this.state.isSleeping) return;
+                if (this.state.hunger === 0) {
+                    playBeep(150, 0.1); // お腹空いて遊べない
+                    this.showMessage("おなかすいた...");
+                    return;
+                }
+                
+                this.state.happiness = Math.min(4, this.state.happiness + 1);
+                this.state.mode = 'playing';
+                // 遊ぶとお腹が少し減る
+                if (Math.random() > 0.5) this.state.hunger = Math.max(0, this.state.hunger - 1);
+                playMelody('happy');
+                this.showMessage("たのしい！");
+            }
+
+            actionCleanOrSleep() {
+                if (this.state.isDead) return;
+
+                // うんちがあるなら掃除優先
+                if (this.state.poop > 0) {
+                    this.state.poop = 0;
+                    playBeep(800, 0.05, 'triangle');
+                    this.showMessage("スッキリ！");
+                    this.state.happiness = Math.min(4, this.state.happiness + 1);
+                } else {
+                    // 寝る/起きる切り替え
+                    this.state.isSleeping = !this.state.isSleeping;
+                    if (this.state.isSleeping) {
+                        playBeep(300, 0.5, 'sine');
+                        this.showMessage("おやすみ...");
+                    } else {
+                        playBeep(600, 0.2, 'square');
+                        this.showMessage("おはよう！");
+                    }
+                }
+            }
+
+            showMessage(text) {
+                const box = document.getElementById('message-box');
+                box.innerText = text;
+                box.style.opacity = 1;
+                
+                if (this.messageTimer) clearTimeout(this.messageTimer);
+                this.messageTimer = setTimeout(() => {
+                    box.style.opacity = 0;
+                }, 2000);
+            }
+
+            loop(time) {
+                this.update(time);
+                this.draw();
+                requestAnimationFrame((t) => this.loop(t));
+            }
+        }
+
+        // ゲーム開始
+        const game = new RetroGame();
+
+    </script>
+</body>
+</html>
